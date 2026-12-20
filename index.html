@@ -34,6 +34,17 @@
 
   <title>Locus Fire Scene Docs</title>
   <link rel="manifest" href="manifest.json">
+  <style>
+    html[data-notes-ink],
+    html[data-notes-ink] body {
+      overscroll-behavior: none;
+    }
+    html[data-notes-ink] flutter-view,
+    html[data-notes-ink] flt-glass-pane,
+    html[data-notes-ink] canvas {
+      touch-action: none;
+    }
+  </style>
 </head>
 <body>
   <script>
