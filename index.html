@@ -137,6 +137,15 @@ _flutter.buildConfig = {"engineRevision":"06a2e2a110089dff50fe635cffd2a61e1b24fb
       }
     }
 
+    function locusStoreNameMatches(name) {
+      var lower = String(name || '').toLowerCase();
+      return lower.indexOf('locus') !== -1 ||
+        lower.indexOf('fire_scene_docs') !== -1 ||
+        lower.indexOf('drift') !== -1 ||
+        lower.indexOf('moor') !== -1 ||
+        lower.indexOf('sqlite') !== -1;
+    }
+
     window.locusResetLocalCache = async function () {
       try {
         await clearStaleFlutterCaches();
@@ -145,8 +154,20 @@ _flutter.buildConfig = {"engineRevision":"06a2e2a110089dff50fe635cffd2a61e1b24fb
           localStorage.removeItem('moor_db_version_fire_scene_docs');
         } catch (e) {}
         if (window.indexedDB) {
-          indexedDB.deleteDatabase('moor_databases');
-          indexedDB.deleteDatabase('fire_scene_docs');
+          var names = ['fire_scene_docs', 'moor_databases', 'drift_databases'];
+          if (indexedDB.databases) {
+            try {
+              var listed = await indexedDB.databases();
+              for (var i = 0; i < listed.length; i++) {
+                if (listed[i] && locusStoreNameMatches(listed[i].name)) {
+                  names.push(listed[i].name);
+                }
+              }
+            } catch (e) {}
+          }
+          for (var n = 0; n < names.length; n++) {
+            indexedDB.deleteDatabase(names[n]);
+          }
         }
         if (navigator.storage && navigator.storage.getDirectory) {
           var root = await navigator.storage.getDirectory();
@@ -164,11 +185,34 @@ _flutter.buildConfig = {"engineRevision":"06a2e2a110089dff50fe635cffd2a61e1b24fb
       var banner = document.getElementById('locus-startup-error');
       if (banner) banner.hidden = true;
     };
+    function locusLooksCorrupt(message) {
+      var text = String(message || '').toLowerCase();
+      return text.indexOf('database disk image is malformed') !== -1 ||
+        text.indexOf('sqliteexception(11)') !== -1 ||
+        text.indexOf('sqlite_corrupt') !== -1 ||
+        text.indexOf('code 11') !== -1;
+    }
     window.locusShowStartupError = function (message) {
       var banner = document.getElementById('locus-startup-error');
       if (!banner) return;
       banner.hidden = false;
-      banner.textContent = message || 'The homepage hit an error.';
+      banner.textContent = '';
+      var text = document.createElement('div');
+      text.textContent = message || 'The homepage hit an error.';
+      banner.appendChild(text);
+      if (locusLooksCorrupt(message)) {
+        var button = document.createElement('button');
+        button.type = 'button';
+        button.id = 'locus-reset-local-database';
+        button.textContent = 'Reset local database';
+        button.onclick = function () {
+          var ok = window.confirm(
+            'Reset the local database on this browser? Dropbox and the laptop files stay as they are. This page will reload and pull the cases from Dropbox.'
+          );
+          if (ok) window.locusResetLocalCache();
+        };
+        banner.appendChild(button);
+      }
     };
     window.addEventListener('error', function (event) {
       window.locusShowStartupError(event.message || 'A page script failed.');
