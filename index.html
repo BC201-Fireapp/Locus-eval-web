@@ -118,6 +118,44 @@ _flutter.buildConfig = {"engineRevision":"06a2e2a110089dff50fe635cffd2a61e1b24fb
       }
     })();
 
+    function withTimeout(promise, ms) {
+      return Promise.race([
+        promise,
+        new Promise(function (resolve) { setTimeout(resolve, ms); }),
+      ]);
+    }
+
+    async function clearStaleFlutterCaches() {
+      if ('serviceWorker' in navigator) {
+        var regs = await navigator.serviceWorker.getRegistrations();
+        await Promise.all(regs.map(function (reg) { return reg.unregister(); }));
+      }
+      if (window.caches) {
+        var keys = await caches.keys();
+        await Promise.all(keys.map(function (key) { return caches.delete(key); }));
+      }
+    }
+
+    window.locusResetLocalCache = async function () {
+      try {
+        await clearStaleFlutterCaches();
+        try {
+          localStorage.removeItem('moor_db_str_fire_scene_docs');
+          localStorage.removeItem('moor_db_version_fire_scene_docs');
+        } catch (e) {}
+        if (window.indexedDB) {
+          indexedDB.deleteDatabase('moor_databases');
+        }
+        if (navigator.storage && navigator.storage.getDirectory) {
+          var root = await navigator.storage.getDirectory();
+          for await (var entry of root.entries()) {
+            await root.removeEntry(entry[0], { recursive: true });
+          }
+        }
+      } catch (e) {}
+      location.reload();
+    };
+
     async function ensureWasmMimeWorker() {
       if (!('serviceWorker' in navigator)) return;
       await navigator.serviceWorker.register('wasm_mime_sw.js');
@@ -128,11 +166,17 @@ _flutter.buildConfig = {"engineRevision":"06a2e2a110089dff50fe635cffd2a61e1b24fb
       });
     }
 
-    ensureWasmMimeWorker()
+    withTimeout(clearStaleFlutterCaches(), 2500)
       .catch(function () {})
       .then(function () {
+        // Load Flutter before the wasm MIME worker. Flutter treats any
+        // existing registration as a reason to install flutter_service_worker.js.
         return _flutter.loader.load();
-      });
+      })
+      .then(function () {
+        return withTimeout(ensureWasmMimeWorker(), 4000);
+      })
+      .catch(function () {});
   </script>
 </body>
 </html>
